@@ -35,10 +35,10 @@ do ()->
       redBlobs:   h: [350, 40],  s: [40, 10], l: [65, 10]
       blackBlobs: h: 11,         s: 41,       l: [3, 2]
     bio:
-      stars:      h: [330, 10],  s: 100,      l: [90, 10]
-      blueBlobs:  h: [345, 10],  s: [30, 10], l: [50, 15]
-      redBlobs:   h: [325, 20],  s: [50, 20], l: [40, 40]
-      blackBlobs: h: 320,        s: 100,      l: [8, 0]
+      stars:      h: [330, 10],  s: 0,      l: [100, 0]
+      blueBlobs:  h: [345, 10],  s: [0, 0], l: [80, 20]
+      redBlobs:   h: [325, 20],  s: [0, 0], l: [20, 20]
+      blackBlobs: h: 320,        s: 0,      l: [8, 0]
     bw:
       stars:      h: [0, 0],     s: 0,        l: [0, 0]
       blueBlobs:  h: [0, 0],     s: [0, 0],   l: [0, 0]
@@ -220,12 +220,12 @@ do ()->
             maxRedBlobs = 0
             maxBlackBlobs = 0
           else if bio
-            maxPixelStars = 771
-            maxStars = 49
-            maxSmallGlowingStars = 49
-            maxBlueBlobs = 7
-            maxRedBlobs = 49
-            maxBlackBlobs = 7
+            maxPixelStars = 0
+            maxStars = 0
+            maxSmallGlowingStars = 0
+            maxBlueBlobs = 50
+            maxRedBlobs = 10
+            maxBlackBlobs = 200
           else if isInfinite
             maxPixelStars = 300
             maxStars = 60
@@ -448,9 +448,12 @@ do ()->
 
                 # wiggle, and don't touch the edges
                 wiggle = (100 + width/20) * rScale * Math.cos(-blobPos * rScale / 2000 * f + p)
-                minX = width * .1
-                rangeX = width * .8
-                x = wiggle + minX + rangeX * x
+
+                # actually, for now, it's okay to touch the edges
+                # minX = width * .1
+                # rangeX = width * .8
+                # x = wiggle + minX + rangeX * x
+                x = wiggle + x * width
 
                 drawCall x, y, r * dScaleHalfDpi, color, velScale
                 i++
