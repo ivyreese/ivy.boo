@@ -394,8 +394,16 @@ task "build", "Compile everything", ()->
     # Generate the CSS feed
     write "public/css", generateCSS published
 
-    # yep
+    # Client-side redirects (new system, preferable)
     generateRedirectPages()
+
+    # Server-side redirects (old system, not ideal, but it keeps gross long URLs out of the repo)
+    if process.env.NETLIFY
+      write "public/_redirects", joinLines [
+        "/codex            " + process.env.CODEX_URL
+        "/meet             " + process.env.MEET_URL
+        "/zoom             " + process.env.ZOOM_URL
+      ]
 
     # Compile the rest of the stuff
     compile "global styles", ()->
