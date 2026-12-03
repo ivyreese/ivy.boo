@@ -63,7 +63,7 @@ Another one.
   </object>
 </div>
 
-This is the third (or fourth?) piece of "math candy" I made in a two month span in 2009. Better than all the others in my opinion. It started off as an attempt to recreate Kiri's facebook pfp, but then I decided to pursue a different angle.
+This is the third (or fourth?) piece of "math candy" I made in a two month span in 2009. Better than all the others in my opinion. It started off as an attempt to recreate Andi's facebook pfp, but then I decided to pursue a different angle.
 
 Click to change modes:
 
