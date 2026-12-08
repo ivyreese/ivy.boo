@@ -1,4 +1,3 @@
-main: js-stars-bw
 type: Procedural Art
 time: 2009
 

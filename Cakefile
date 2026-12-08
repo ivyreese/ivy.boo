@@ -353,74 +353,72 @@ generateRedirectPages = ()->
 
     write dest, html
 
-# TASKS ###########################################################################################
+compileEverything = ()->
+  rm "public"
 
-task "build", "Compile everything", ()->
-  compile "everything", ()->
+  head = read "source/head.html"
+  header = read "source/header.html"
 
-    rm "public"
+  # Store all the published pages we encounter, so we can generate an rss feed
+  published = []
 
-    head = read "source/head.html"
-    header = read "source/header.html"
+  compile "content", "content/**/*.{md,html}", (path)->
+    dest = tidy path, "content"
 
-    # Store all the published pages we encounter, so we can generate an rss feed
-    published = []
+    { frontmatter, body } = loadPage path
+    { html, body } = compileContent { path, frontmatter, body }
 
-    compile "content", "content/**/*.{md,html}", (path)->
-      dest = tidy path, "content"
+    # If this page has a published date, store it for the RSS feed
+    published.push [frontmatter.publish, body, dest] if frontmatter.publish?.match /^\d{4}-\d{2}-\d{2}$/
 
-      { frontmatter, body } = loadPage path
-      { html, body } = compileContent { path, frontmatter, body }
+    write dest, html
 
-      # If this page has a published date, store it for the RSS feed
-      published.push [frontmatter.publish, body, dest] if frontmatter.publish?.match /^\d{4}-\d{2}-\d{2}$/
+  compile "pages", "source/pages/**/*.{md,html}", (path)->
+    dest = tidy path, "source/pages"
 
-      write dest, html
+    { frontmatter, body } = loadPage path
+    { html, body } = compilePage { head, header, path, frontmatter, body }
 
-    compile "pages", "source/pages/**/*.{md,html}", (path)->
-      dest = tidy path, "source/pages"
+    # If this page has a published date, store it for the RSS feed
+    published.push [frontmatter.publish, body, dest] if frontmatter.publish?.match /^\d{4}-\d{2}-\d{2}$/
 
-      { frontmatter, body } = loadPage path
-      { html, body } = compilePage { head, header, path, frontmatter, body }
+    write dest, html
 
-      # If this page has a published date, store it for the RSS feed
-      published.push [frontmatter.publish, body, dest] if frontmatter.publish?.match /^\d{4}-\d{2}-\d{2}$/
+  # Generate the RSS feed
+  write "public/rss", generateRSS published
 
-      write dest, html
+  # Generate the CSS feed
+  write "public/css", generateCSS published
 
-    # Generate the RSS feed
-    write "public/rss", generateRSS published
+  # Client-side redirects (new system, preferable)
+  generateRedirectPages()
 
-    # Generate the CSS feed
-    write "public/css", generateCSS published
+  # Server-side redirects (old system, not ideal, but it keeps gross long URLs out of the repo)
+  if process.env.NETLIFY
+    write "public/_redirects", joinLines [
+      "/codex            " + process.env.CODEX_URL
+      "/meet             " + process.env.MEET_URL
+      "/zoom             " + process.env.ZOOM_URL
+    ]
 
-    # Client-side redirects (new system, preferable)
-    generateRedirectPages()
+  # Compile the rest of the stuff
+  compile "global styles", ()->
+    write "public/styles.css", concat readAll "source/style/**/vars.css", "source/style/**/!(vars).css"
 
-    # Server-side redirects (old system, not ideal, but it keeps gross long URLs out of the repo)
-    if process.env.NETLIFY
-      write "public/_redirects", joinLines [
-        "/codex            " + process.env.CODEX_URL
-        "/meet             " + process.env.MEET_URL
-        "/zoom             " + process.env.ZOOM_URL
-      ]
+  compile "global scripts", ()->
+    write "public/scripts.js", coffee concat readAll "source/script/**/*.coffee"
 
-    # Compile the rest of the stuff
-    compile "global styles", ()->
-      write "public/styles.css", concat readAll "source/style/**/vars.css", "source/style/**/!(vars).css"
+  compile "page styles", "source/pages/**/*.css", (path)->
+    copy path, replace path, "source/pages":"public"
 
-    compile "global scripts", ()->
-      write "public/scripts.js", coffee concat readAll "source/script/**/*.coffee"
+  compile "page coffee", "source/pages/**/*.coffee", (path)->
+    dest = replace path, "source/pages":"public", "coffee":"js"
+    write dest, coffee read path
 
-    compile "page styles", "source/pages/**/*.css", (path)->
-      copy path, replace path, "source/pages":"public"
+  compile "static", "source/**/*.!(coffee|html|md|css)", "source/404.html", (path)->
+    copy path, replace path, "source/":"public/", "/pages/":"/"
 
-    compile "page coffee", "source/pages/**/*.coffee", (path)->
-      dest = replace path, "source/pages":"public", "coffee":"js"
-      write dest, coffee read path
-
-    compile "static", "source/**/*.!(coffee|html|md|css)", "source/404.html", (path)->
-      copy path, replace path, "source/":"public/", "/pages/":"/"
+# ENCRYPTION ######################################################################################
 
 blockMarkers = ["#### ", "### ", "## ", "# ", "- ", "* ", "! ", "> "]
 
@@ -441,120 +439,121 @@ seededRandom = (seed)->
   s = hash seed, 0x7fffffff
   ()-> s = (s * 0xCAFEBABE + 2222) & 0x7fffffff; s / 0x7fffffff
 
-task "encrypt", "We're telling secrets.", ()->
-  compile "encrypt", "journal/**/*", (path)->
-    return unless password?
+encryptFile = (path)->
+  return unless password?
 
-    # Derive the encryption key based on the slug and password
-    slug = "/" + replace path, ".md": "/"
-    key = pbkdf2Sync password, slug, 300000, 32, "sha256"
+  # Derive the encryption key based on the slug and password
+  slug = "/" + replace path, ".md": "/"
+  key = pbkdf2Sync password, slug, 300000, 32, "sha256"
 
-    # RNG for generating spaces between the encrypted words, seeded so that we don't make git noise
-    random = seededRandom slug
+  # RNG for generating spaces between the encrypted words, seeded so that we don't make git noise
+  random = seededRandom slug
 
-    # Load the page and extract the body
-    { frontmatter, body } = loadPage path
+  # Load the page and extract the body
+  { frontmatter, body } = loadPage path
 
-    # Add special frontmatter for journals
-    frontmatter.main ||= "secret-journal"
+  # Add special frontmatter for journals
+  frontmatter.main ||= "secret-journal"
 
-    # Merge consecutive plain lines into single blocks
-    # TODO: Could probably clean this up a bunch. Meh.
-    lines = splitLines body
-    merged = []
-    buffer = []
-    flush = ()->
-      if buffer.length > 0
-        merged.push buffer.join " "
-        buffer = []
-    passthrough = false
-    for line in lines
-      isBlank = line.trim() is ""
+  # Merge consecutive plain lines into single blocks
+  # TODO: Could probably clean this up a bunch. Meh.
+  lines = splitLines body
+  merged = []
+  buffer = []
+  flush = ()->
+    if buffer.length > 0
+      merged.push buffer.join " "
+      buffer = []
+  passthrough = false
+  for line in lines
+    isBlank = line.trim() is ""
 
-      # Detect <style> and <script> blocks — pass through without merging or encrypting
-      if /^<(style|script)/i.test line.trim()
-        flush()
-        passthrough = []
-      if passthrough
-        passthrough.push line
-        if /<\/(style|script)>/i.test line
-          merged.push passthrough.join "\n"
-          passthrough = false
-        continue
+    # Detect <style> and <script> blocks — pass through without merging or encrypting
+    if /^<(style|script)/i.test line.trim()
+      flush()
+      passthrough = []
+    if passthrough
+      passthrough.push line
+      if /<\/(style|script)>/i.test line
+        merged.push passthrough.join "\n"
+        passthrough = false
+      continue
 
-      hasMarker = !isBlank and (blockMarkers.some((s)-> line.startsWith s) or olRegex.test line)
-      if isBlank or hasMarker
-        flush()
-        merged.push line
-      else
-        buffer.push line
-    flush()
+    hasMarker = !isBlank and (blockMarkers.some((s)-> line.startsWith s) or olRegex.test line)
+    if isBlank or hasMarker
+      flush()
+      merged.push line
+    else
+      buffer.push line
+  flush()
 
-    # Derive the IV from the slug
-    iv = createHash("sha256").update(slug).digest().slice 0, 16
+  # Derive the IV from the slug
+  iv = createHash("sha256").update(slug).digest().slice 0, 16
 
-    # Single cypher for the whole page — one continuous keystream
-    encrypter = createCipheriv "aes-256-ctr", key, iv
+  # Single cypher for the whole page — one continuous keystream
+  encrypter = createCipheriv "aes-256-ctr", key, iv
 
-    # Encrypt each line
-    body = for line in merged
+  # Encrypt each line
+  body = for line in merged
 
-      # Skip blank lines and <style>/<script> blocks
-      if line.trim() is "" or /^<(style|script)/i.test line.trim() then line
+    # Skip blank lines and <style>/<script> blocks
+    if line.trim() is "" or /^<(style|script)/i.test line.trim() then line
 
-      else
-        # Detect most blocks
-        marker = blockMarkers.find (s)-> line.startsWith s
-        if marker then line = line.substring marker.length
-        # Detect lists
-        else if olRegex.test line
-          marker = "1. "
-          [, line] = splitOnce line, ". "
-        # If there is no block, just use an empty string
-        else marker = ""
+    else
+      # Detect most blocks
+      marker = blockMarkers.find (s)-> line.startsWith s
+      if marker then line = line.substring marker.length
+      # Detect lists
+      else if olRegex.test line
+        marker = "1. "
+        [, line] = splitOnce line, ". "
+      # If there is no block, just use an empty string
+      else marker = ""
 
-        # Strip marker, render
-        line = markdownit.renderInline line
+      # Strip marker, render
+      line = markdownit.renderInline line
 
-        # Encrypt this block as part of the continuous stream
-        encrypted = encrypter.update line, "utf8"
+      # Encrypt this block as part of the continuous stream
+      encrypted = encrypter.update line, "utf8"
 
-        # Map each byte to a cypher char
-        encrypted = (cypher[byte] for byte from encrypted).join ""
+      # Map each byte to a cypher char
+      encrypted = (cypher[byte] for byte from encrypted).join ""
 
-        # Break the encrypted text into word-sized pieces
-        words = while encrypted.length > 0
-          len = Math.min encrypted.length, 2 + random() ** 2 * 9 | 0
-          word = encrypted.slice 0, len
-          encrypted = encrypted.slice len
-          word
+      # Break the encrypted text into word-sized pieces
+      words = while encrypted.length > 0
+        len = Math.min encrypted.length, 2 + random() ** 2 * 9 | 0
+        word = encrypted.slice 0, len
+        encrypted = encrypted.slice len
+        word
 
-        # Join the encrypted words, prepend the marker
-        marker + words.join " "
+      # Join the encrypted words, prepend the marker
+      marker + words.join " "
 
-    # Append the magic bytes (four 0s) to the last block for verification
-    magic = encrypter.update Buffer.from "\0\0\0\0"
-    magic = (cypher[byte] for byte from magic).join ""
-    for i in [body.length - 1..0]
-      if body[i].trim() isnt ""
-        body[i] += magic
-        break
+  # Append the magic bytes (four 0s) to the last block for verification
+  magic = encrypter.update Buffer.from "\0\0\0\0"
+  magic = (cypher[byte] for byte from magic).join ""
+  for i in [body.length - 1..0]
+    if body[i].trim() isnt ""
+      body[i] += magic
+      break
 
-    encrypter.final()
-    body = joinLines body
+  encrypter.final()
+  body = joinLines body
 
-    # Rebuild the frontmatter
-    frontmatter = joinLines(k + ": " + v for k, v of frontmatter)
+  # Rebuild the frontmatter
+  frontmatter = joinLines(k + ": " + v for k, v of frontmatter)
 
-    input = '<form class="journal-password"><input type="text"></form>'
+  input = '<form class="journal-password"><input type="text"></form>'
 
-    open = '<div encrypted-post>'
-    close = '</div>'
+  open = '<div encrypted-post>'
+  close = '</div>'
 
-    # Rebuild the page, get the dest, write
-    page = joinLines frontmatter, "---", input, open, body, close
-    dest = replace path, "journal/":"source/pages/journal/"
-    write dest, page
+  # Rebuild the page, get the dest, write
+  page = joinLines frontmatter, "---", input, open, body, close
+  dest = replace path, "journal/":"source/pages/journal/"
+  write dest, page
+
+# TASKS ###########################################################################################
 
 task "diff", "Test build system changes.", ()->
   invoke "build"
@@ -564,12 +563,17 @@ task "kiss", "Save current public as known-good.", ()->
   rm "public-snapshot"
   execSync "cp -r public public-snapshot"
 
+task "encrypt", "We're telling secrets.", ()->
+  compile "encrypt", "journal/**/*", encryptFile
+
+task "build", "Compile everything", ()->
+  compile "everything", compileEverything
+
 task "watch", "Recompile on changes.", ()->
   watch "journal", "encrypt"
   watch "source", "build", ()->
     log "reload?"
     reload()
-
 
 task "serve", "Spin up a live reloading server.", ()->
   serve "public"

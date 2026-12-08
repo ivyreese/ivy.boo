@@ -16,6 +16,11 @@
   --black: hsl(329, 100%, 21%);
 }
 
+:root:has([js-stars-bw]) {
+  --link-hover: #666;
+  --black: #000;
+}
+
 @keyframes fade-in {
   from { opacity: 0 }
   to   { opacity: 1 }
