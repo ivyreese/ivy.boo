@@ -29,3 +29,10 @@ One of my favourite things about the name "Ivy" is that it's so amenable to puns
   * Grand Theft Auto IV meets Le Grand Sbam
 * iv hart
   * <3 vi hart 4eva
+
+Here are names that aren't puns, just silly / clever
+
+* Malt Études
+* Memestress
+* Aliénor
+* landmind
