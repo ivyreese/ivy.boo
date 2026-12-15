@@ -85,8 +85,8 @@ do ()->
     # Update if spooking
     if not document.spooky and scrollTop > 2
       document.spooky = true
-      img.src = "https://cdn.ivy.boo/assets/think.webp"
-      img.addEventListener "load", (()-> resize()), once: true
+#       img.src = "https://cdn.ivy.boo/assets/think.webp"
+#       img.addEventListener "load", (()-> resize()), once: true
 
   render = ()->
     return if dirty
@@ -111,7 +111,7 @@ do ()->
     if document.spooky
       # When spooky, the posterization cycles in a way that looks more random
       phase += dt * absErr
-      posterize = @scale Math.sin(phase), -2, 2, 1.5, 4
+      # posterize = @scale Math.sin(phase), -2, 2, 1, 2
 
     # fade goes from 0 to 1-ish
     light = 255 * fade ** (if document.spooky then 1 else 5)
